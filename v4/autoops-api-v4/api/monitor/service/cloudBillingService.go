@@ -111,33 +111,54 @@ func setToCache(key string, data interface{}) {
 	}
 }
 
+// usdRateSources 无需 key 的 USD 汇率接口，按顺序尝试，返回格式相同（rates.CNY）。
+// v6.exchangerate-api.com/v6/latest/USD 不带 key 只会返回 invalid-key。
+var usdRateSources = []string{
+	"https://open.er-api.com/v6/latest/USD",
+	"https://allratestoday.com/api/open/latest/USD",
+}
+
 // getUSDToCNYRate 获取美元到人民币的汇率
 func getUSDToCNYRate() float64 {
 	defaultRate := 7.25
+	client := &http.Client{Timeout: 10 * time.Second}
 
-	type ExchangeRateResponse struct {
-		Rates map[string]float64 `json:"conversion_rates"`
-	}
-
-	resp, err := http.Get("https://v6.exchangerate-api.com/v6/latest/USD")
-	if err != nil {
-		fmt.Printf("⚠️  获取汇率失败，使用默认汇率: %.2f\n", defaultRate)
-		return defaultRate
-	}
-	defer resp.Body.Close()
-
-	var rateResp ExchangeRateResponse
-	if err := json.NewDecoder(resp.Body).Decode(&rateResp); err != nil {
-		fmt.Printf("⚠️  解析汇率失败，使用默认汇率: %.2f\n", defaultRate)
-		return defaultRate
-	}
-
-	if rate, ok := rateResp.Rates["CNY"]; ok && rate > 0 {
+	for _, url := range usdRateSources {
+		rate, err := fetchUSDToCNYRate(client, url)
+		if err != nil {
+			fmt.Printf("⚠️  获取汇率失败 (%s): %v\n", url, err)
+			continue
+		}
 		fmt.Printf("✅ 获取实时汇率成功: 1 USD = %.4f CNY\n", rate)
 		return rate
 	}
 
+	fmt.Printf("⚠️  获取汇率失败，使用默认汇率: %.2f\n", defaultRate)
 	return defaultRate
+}
+
+func fetchUSDToCNYRate(client *http.Client, url string) (float64, error) {
+	type ExchangeRateResponse struct {
+		Rates map[string]float64 `json:"rates"`
+	}
+
+	resp, err := client.Get(url)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+
+	var rateResp ExchangeRateResponse
+	if err := json.NewDecoder(resp.Body).Decode(&rateResp); err != nil {
+		return 0, err
+	}
+	if rate, ok := rateResp.Rates["CNY"]; ok && rate > 0 {
+		return rate, nil
+	}
+	return 0, fmt.Errorf("响应中没有 CNY 汇率")
 }
 
 // GetTencentBilling 获取腾讯云账单
