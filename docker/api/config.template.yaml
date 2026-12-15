@@ -47,6 +47,10 @@ logtail:
     image: "crpi-aj3vgoxp9kzh2jx4.cn-hangzhou.personal.cr.aliyuncs.com/zhangfan_k8s/vector:latest-debian"
 
 monitor:
+  snmp:
+    concurrency: 32        # 每个 API 实例的并发设备数，1-256
+    interval_seconds: 60   # 定时采集间隔，10-240 秒
+    timeout_seconds: 45    # 单设备采集时限，5-300 秒，失败后另有最多 10 秒的可达性探测
   victoriametrics:
     url: "http://autoops-victoriametrics:8428"
   metrics_push:
